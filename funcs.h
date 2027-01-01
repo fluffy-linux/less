@@ -281,6 +281,8 @@ public POSITION find_pos(LINENUM linenum);
 public LINENUM currline(int where);
 public void scan_eof(void);
 public LINENUM vlinenum(LINENUM linenum);
+public lbool have_shell(lbool complain);
+public FILE * run_popen(constant char *cmd, constant char *mode);
 public void lsystem(constant char *cmd, constant char *donemsg);
 public int pipe_mark(char c, constant char *cmd);
 public int pipe_data(constant char *cmd, POSITION spos, POSITION epos);

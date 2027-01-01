@@ -565,7 +565,7 @@ static FILE * shellcmd(constant char *cmd)
 		esccmd = shell_quote(cmd);
 		if (esccmd == NULL)
 		{
-			fd = popen(cmd, "r");
+			fd = run_popen(cmd, "r");
 		} else
 		{
 			constant char *copt = shell_coption();
@@ -573,13 +573,13 @@ static FILE * shellcmd(constant char *cmd)
 			scmd = (char *) ecalloc(len, sizeof(char));
 			SNPRINTF3(scmd, len, "%s %s %s", shell, copt, esccmd);
 			free(esccmd);
-			fd = popen(scmd, "r");
+			fd = run_popen(scmd, "r");
 			free(scmd);
 		}
 	} else
 #endif
 	{
-		fd = popen(cmd, "r");
+		fd = run_popen(cmd, "r");
 	}
 	/*
 	 * Redirection in `popen' might have messed with the
@@ -721,6 +721,8 @@ public char * lglob(constant char *afilename)
 	char *qesc;
 	size_t len;
 
+	if (!have_shell(FALSE))
+		return (filename);
 	esc = get_meta_escape();
 	if (strlen(esc) == 0)
 		esc = "-";
@@ -868,6 +870,8 @@ public char * open_altfile(constant char *filename, int *pf, void **pfd)
 	ch_ungetchar(-1);
 	if ((lessopen = lgetenv("LESSOPEN")) == NULL)
 		return (NULL);
+	if (!have_shell(TRUE))
+		return (NULL);
 	while (*lessopen == '|')
 	{
 		/*
@@ -983,6 +987,8 @@ public void close_altfile(constant char *altfilename, constant char *filename)
 	if (!secure_allow(SF_LESSOPEN))
 		return;
 	if ((lessclose = lgetenv("LESSCLOSE")) == NULL)
+		return;
+	if (!have_shell(FALSE))
 		return;
 	if (num_pct_s(lessclose) > 2) 
 	{

@@ -548,7 +548,7 @@ static enum tag_result findgtag(constant char *tag, int type)
 				strlen(qtag) + 5, sizeof(char));
 		sprintf(command, "%s -x%s %s", cmd, flag, qtag);
 		free(qtag);
-		fp = popen(command, "r");
+		fp = have_shell(TRUE) ? run_popen(command, "r") : NULL;
 		free(command);
 #endif
 	}

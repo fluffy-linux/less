@@ -36,6 +36,61 @@ extern int sigs;
 extern IFILE curr_ifile;
 
 
+#if HAVE_SYSTEM || HAVE_POPEN
+
+#include <dlfcn.h>
+
+/* https://uapi-group.org/specifications/specs/elf_dlopen_metadata/ */
+#define SHELL_NOTE "[{\"feature\":\"shell\"," \
+	"\"description\":\"Run commands: !, |, v, LESSOPEN, wildcards\"," \
+	"\"priority\":\"recommended\",\"soname\":[\"libless-shell.so\"]}]"
+static const struct {
+	unsigned int namesz, descsz, type;
+	char vendor[4];
+	char json[sizeof(SHELL_NOTE)];
+} shell_note __attribute__((used, aligned(4), section(".note.dlopen"))) = {
+	4, sizeof(SHELL_NOTE), 0x407c0c0a, "FDO", SHELL_NOTE
+};
+
+static int (*shell_system)(constant char *);
+static FILE *(*shell_popen)(constant char *, constant char *);
+
+/*
+ * Whether commands can be run: system() and popen(), and with them the need
+ * for a shell, are in a library of their own (shell-plugin.c), opened when
+ * the first command is to be run.
+ */
+public lbool have_shell(lbool complain)
+{
+	if (shell_popen == NULL)
+	{
+		void *lib = dlopen("libless-shell.so", RTLD_NOW);
+		if (lib == NULL ||
+		    (*(void **) &shell_system = dlsym(lib, "less_system")) == NULL ||
+		    (*(void **) &shell_popen = dlsym(lib, "less_popen")) == NULL)
+		{
+			if (complain)
+			{
+				PARG parg;
+				parg.p_string = dlerror();
+				error("Cannot run commands: %s", &parg);
+			}
+			return (FALSE);
+		}
+	}
+	return (TRUE);
+}
+
+/*
+ * popen(), after have_shell().
+ */
+public FILE * run_popen(constant char *cmd, constant char *mode)
+{
+	return shell_popen(cmd, mode);
+}
+
+#endif
+
 #if HAVE_SYSTEM
 
 /*
@@ -53,6 +108,9 @@ public void lsystem(constant char *cmd, constant char *donemsg)
 #if MSDOS_COMPILER && MSDOS_COMPILER!=WIN32C
 	char cwd[FILENAME_MAX+1];
 #endif
+
+	if (!have_shell(TRUE))
+		return;
 
 	/*
 	 * Print the command which is to be executed,
@@ -151,7 +209,7 @@ public void lsystem(constant char *cmd, constant char *donemsg)
 		else
 			p = save(cmd);
 	}
-	system(p);
+	shell_system(p);
 	free(p);
 #else
 #if MSDOS_COMPILER==DJGPPC
@@ -295,7 +353,9 @@ public int pipe_data(constant char *cmd, POSITION spos, POSITION epos)
 		return (-1);
 	}
 
-	if ((f = popen(cmd, "w")) == NULL)
+	if (!have_shell(TRUE))
+		return (-1);
+	if ((f = run_popen(cmd, "w")) == NULL)
 	{
 		error("Cannot create pipe", NULL_PARG);
 		return (-1);
